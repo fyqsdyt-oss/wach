@@ -1,3 +1,14 @@
+# Wach — Vercel serverless edition
+
+Flat files (no folders) for phone upload to GitHub. `server.js` exports the
+HTTP server/handler for Vercel (see `vercel.json`: all routes rewrite to the
+`server.js` function, `index.html` + `wach-logo.png` bundled via
+`includeFiles`) and only listens on a port when run directly
+(`node server.js`). Set `DATABASE_URL` (Neon Postgres, permanent data) and
+`GOOGLE_CLIENT_ID` in Vercel → Project → Settings → Environment Variables.
+Deploy steps in Darija: see `DARIJA-STEPS.md` (not needed inside the repo).
+
+---
 # Wach — Standalone Server
 
 The complete original Wach as an independent internet app: same red/orange design

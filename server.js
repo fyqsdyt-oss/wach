@@ -3,7 +3,9 @@
 // and all accounts/messages live there forever, even on free Render whose
 // disk is wiped on spin-down. Without DATABASE_URL it falls back to a local
 // SQLite file (fine for local dev / a persistent disk).
-// Run: node server.js   (PORT env, default 8787)
+// Run locally: node server.js (PORT env, default 8787). On Vercel this file
+// is a serverless function (see vercel.json): it exports the server and
+// only listens when run directly.
 'use strict';
 const http = require('http');
 const fs = require('fs');
@@ -20,13 +22,15 @@ if (USE_PG) {
     connectionString: process.env.DATABASE_URL,
     // Neon/Render Postgres require TLS; accept their managed certificates.
     ssl: /localhost|127\.0\.0\.1/.test(process.env.DATABASE_URL) ? false : { rejectUnauthorized: false },
-    max: 5,
+    max: process.env.VERCEL ? 1 : 5,
+    idleTimeoutMillis: 10000,
+    connectionTimeoutMillis: 10000,
   });
   // Managed Postgres (Neon) drops idle connections; never let that crash us.
   pool.on('error', e => console.error('Postgres pool error (reconnecting):', e.message));
 } else {
   const { DatabaseSync } = require('node:sqlite');
-  const DATA_DIR = process.env.DATA_DIR || __dirname;
+  const DATA_DIR = process.env.DATA_DIR || (process.env.VERCEL ? '/tmp' : __dirname); // Vercel FS is read-only except /tmp; SQLite there is ephemeral — use DATABASE_URL (Neon) for permanent data
   fs.mkdirSync(DATA_DIR, { recursive: true });
   sqlite = new DatabaseSync(path.join(DATA_DIR, 'wach.db'));
 }
@@ -452,11 +456,16 @@ async function api(req, res, url) {
 }
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css',
   '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.json': 'application/json' };
-const server = http.createServer(async (req, res) => {
+let dbReady = null;
+function ensureDb() {
+  if (!dbReady) dbReady = initDb().catch(e => { dbReady = null; throw e; });
+  return dbReady;
+}
+async function handler(req, res) {
   try {
     const url = new URL(req.url, 'http://localhost');
     if (req.method === 'OPTIONS') return send(res, 200, { ok: true });
-    if (url.pathname.startsWith('/api/')) return await api(req, res, url);
+    if (url.pathname.startsWith('/api/')) { await ensureDb(); return await api(req, res, url); }
     let file = url.pathname === '/' ? '/index.html' : url.pathname;
     // Flat-upload friendly: files may sit in public/ OR at the repo root
     // (uploading a folder from a phone often flattens it). Try both.
@@ -476,7 +485,15 @@ const server = http.createServer(async (req, res) => {
       'Cache-Control': file === '/index.html' ? 'no-cache' : 'public, max-age=86400' });
     res.end(fs.readFileSync(full));
   } catch (e) { console.error(e); send(res, 500, { error: 'Server error' }); }
-});
-initDb().then(() => {
-  server.listen(PORT, () => console.log('Wach server listening on http://0.0.0.0:' + PORT));
-}).catch(e => { console.error('Database init failed:', e.message); process.exit(1); });
+}
+const server = http.createServer(handler);
+// Vercel serverless: export the server/handler; never listen there.
+// Local direct run (node server.js) still listens as before.
+if (require.main === module) {
+  ensureDb().then(() => {
+    server.listen(PORT, () => console.log('Wach server listening on http://0.0.0.0:' + PORT));
+  }).catch(e => { console.error('Database init failed:', e.message); process.exit(1); });
+}
+module.exports = server;
+module.exports.handler = handler;
+module.exports.default = server;

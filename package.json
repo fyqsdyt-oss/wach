@@ -1,7 +1,7 @@
 {
-  "description": "Wach \u2014 standalone messaging server (Postgres via DATABASE_URL for permanent data, SQLite fallback locally)",
+  "description": "Wach \u2014 standalone messaging server for Vercel serverless (Postgres via DATABASE_URL/Neon for permanent data, SQLite fallback locally)",
   "engines": {
-    "node": ">=22.5"
+    "node": "22.x"
   },
   "main": "server.js",
   "name": "wach-server",
