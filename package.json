@@ -1,0 +1,15 @@
+{
+  "description": "Wach \u2014 standalone messaging server (Postgres via DATABASE_URL for permanent data, SQLite fallback locally)",
+  "engines": {
+    "node": ">=22.5"
+  },
+  "main": "server.js",
+  "name": "wach-server",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "version": "1.0.0",
+  "dependencies": {
+    "pg": "^8.13.0"
+  }
+}
